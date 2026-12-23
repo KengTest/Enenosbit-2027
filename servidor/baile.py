@@ -100,6 +100,18 @@ def cmd_edit_club_music(con, seq, cuerpo):
     return True
 
 
+def _chart_base(sid):
+    """El chart normal que CLUB_CHARTS asigna a esa cancion del Club, o None."""
+    import json
+    import captura
+    ruta = os.environ.get("CLUB_CHARTS")
+    if not ruta:
+        return None
+    with open(ruta, encoding="utf-8") as f:
+        normal = json.load(f).get(str(sid))
+    return captura.chart(int(normal)) if normal is not None else None
+
+
 def notas_club(sid):
     """20-nov: cuerpo del S2C FF57 para un id del Club (bit 0x4000), o None.
 
@@ -111,13 +123,19 @@ def notas_club(sid):
 
     Llave de DIAGNOSTICO CLUB_NOTAS=<carpeta>: manda los *.dat de esa carpeta (fuera de git; p.ej. los del tutorial)
     como notas de CUALQUIER id del Club. INVENTADO: las notas reales de cada cancion del Club NO CONSTAN (las da el
-    servidor oficial; no hay grabacion)."""
+    servidor oficial; no hay grabacion).
+    CLUB_NOTAS=generar -> frases GENERADAS por notas_baile.py. CLUB_CHARTS=<json {"id del Club": id del chart normal}>
+    dice de que chart sale cada una; sin esa entrada, las posiciones van al azar (siempre las mismas por cancion)."""
     import glob
     import hashlib
     carpeta = os.environ.get("CLUB_NOTAS")
     if not activo() or not carpeta or not (sid & 0x4000):
         return None
-    trozos = [open(p, "rb").read() for p in sorted(glob.glob(os.path.join(carpeta, "*.dat")))]
+    if carpeta == "generar":
+        import notas_baile
+        trozos = notas_baile.trozos(sid, _chart_base(sid))
+    else:
+        trozos = [open(p, "rb").read() for p in sorted(glob.glob(os.path.join(carpeta, "*.dat")))]
     if not trozos:
         return None
     datos = struct.pack("<H", len(trozos)) + b"".join(struct.pack("<I", len(t)) + t for t in trozos)
